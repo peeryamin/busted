@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { buildAuthenticate, requireUser } from '../middleware/auth.js';
 import { isAdminEmail } from '../auth/session.js';
-import { PLAN_QUOTAS, SCAN_CREDIT_COST, monthStartIso } from '../auth/usage.js';
+import { PLAN_QUOTAS, monthStartIso } from '../auth/usage.js';
 import { verifyAndRecordAuthorization } from '../guardrails/authorization.js';
 import { normalizeTargetUrl } from '../guardrails/scope.js';
 import { redactFindingEvidence } from '../guardrails/redact.js';
@@ -107,12 +107,6 @@ export async function engineRoutes(app: FastifyInstance, deps: RouteDeps): Promi
       return reply.status(400).send({ error: body.error.issues[0]?.message ?? 'Invalid input' });
     }
     const d = body.data;
-    const isOp = isAdminEmail(user.email);
-    const plan: PlanTier = isOp ? 'enterprise' : user.plan;
-    const quota = PLAN_QUOTAS[plan];
-    if (!isOp && !quota.activeTesting) {
-      return reply.status(403).send({ error: 'Active testing requires the Hunter plan or higher' });
-    }
 
     let target: URL;
     try {
@@ -130,14 +124,6 @@ export async function engineRoutes(app: FastifyInstance, deps: RouteDeps): Promi
       return reply.status(status).send({ error: (err as Error).message });
     }
 
-    const creditCost = SCAN_CREDIT_COST.passive;
-    const used = await db.sumUsageSince(user.id, 'scan', monthStartIso());
-    if (!isOp && used + creditCost > quota.creditsPerMonth) {
-      return reply.status(429).send({
-        error: `Monthly credit quota exceeded (${used}/${quota.creditsPerMonth} credits used on the ${plan} plan; this scan costs ${creditCost})`,
-      });
-    }
-
     let imported: ImportedFinding[];
     try {
       imported = parseImport(d.format, d.content);
@@ -152,7 +138,6 @@ export async function engineRoutes(app: FastifyInstance, deps: RouteDeps): Promi
       authorizationId,
       techStack: [],
     });
-    await db.recordUsage(user.id, 'scan', creditCost, scan.id);
     const findings = await persistFindings(db, scan.id, imported);
     await db.updateScan(scan.id, { status: 'completed' });
     return reply.send({

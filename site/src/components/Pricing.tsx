@@ -19,7 +19,7 @@ interface Tier {
 
 const TIERS: Tier[] = [
   {
-    name: 'Scout',
+    name: 'Free',
     price: '$0',
     per: 'free forever',
     blurb: 'For the curious.',
@@ -31,13 +31,13 @@ const TIERS: Tier[] = [
   },
   {
     name: 'Hunter',
-    price: '$29',
-    per: 'per month',
+    price: 'Pricing at launch',
+    per: '',
     blurb: 'For the serious.',
     credits: '300 credits / month',
     creditAmount: 300,
     features: [
-      'Everything in Scout',
+      'Everything in Free',
       'Authorization-gated active testing',
       'AI agent swarm scans',
       'Attack-chain narratives',
@@ -49,8 +49,8 @@ const TIERS: Tier[] = [
   },
   {
     name: 'Pro',
-    price: '$99',
-    per: 'per month',
+    price: 'Pricing at launch',
+    per: '',
     blurb: 'For the obsessed.',
     credits: '1,500 credits / month',
     creditAmount: 1500,
