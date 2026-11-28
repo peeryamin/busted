@@ -74,16 +74,30 @@ export async function scanRoutes(app: FastifyInstance, deps: ScanRouteDeps): Pro
     }
   });
 
-  app.get('/api/scans', { preHandler: authenticate }, async (request) => {
+  app.get('/api/scans', { preHandler: authenticate }, async (request, reply) => {
     const user = requireUser(request);
-    const q = listQuerySchema.parse(request.query);
-    return db.listScans(user.id, q.limit, q.offset);
+    const q = listQuerySchema.safeParse(request.query);
+    if (!q.success) {
+      return reply.status(400).send({ error: q.error.issues[0]?.message ?? 'Invalid input' });
+    }
+    try {
+      return db.listScans(user.id, q.data.limit, q.data.offset);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      return reply.status(status).send({ error: status >= 500 ? 'Internal server error' : (err as Error).message });
+    }
   });
 
   app.get('/api/scans/:id', { preHandler: authenticate }, async (request, reply) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
-    const scan = await db.getScan(id);
+    let scan;
+    try {
+      scan = await db.getScan(id);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      return reply.status(status).send({ error: status >= 500 ? 'Internal server error' : (err as Error).message });
+    }
     if (!scan || scan.userId !== user.id) {
       return reply.status(404).send({ error: 'Scan not found' });
     }
@@ -93,12 +107,21 @@ export async function scanRoutes(app: FastifyInstance, deps: ScanRouteDeps): Pro
   app.get('/api/scans/:id/progress', { preHandler: authenticate }, async (request, reply) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
-    const scan = await db.getScan(id);
+    const q = progressQuerySchema.safeParse(request.query);
+    if (!q.success) {
+      return reply.status(400).send({ error: q.error.issues[0]?.message ?? 'Invalid input' });
+    }
+    let scan;
+    try {
+      scan = await db.getScan(id);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      return reply.status(status).send({ error: status >= 500 ? 'Internal server error' : (err as Error).message });
+    }
     if (!scan || scan.userId !== user.id) {
       return reply.status(404).send({ error: 'Scan not found' });
     }
-    const q = progressQuerySchema.parse(request.query);
-    const { events, latestSeq } = orchestrator.getProgress(id, q.since);
+    const { events, latestSeq } = orchestrator.getProgress(id, q.data.since);
     return { scanId: id, status: scan.status, progress: scan.progress, events, latestSeq };
   });
 
@@ -119,18 +142,36 @@ export async function scanRoutes(app: FastifyInstance, deps: ScanRouteDeps): Pro
   app.get('/api/scans/:id/findings', { preHandler: authenticate }, async (request, reply) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
-    const scan = await db.getScan(id);
+    let scan;
+    try {
+      scan = await db.getScan(id);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      return reply.status(status).send({ error: status >= 500 ? 'Internal server error' : (err as Error).message });
+    }
     if (!scan || scan.userId !== user.id) {
       return reply.status(404).send({ error: 'Scan not found' });
     }
-    const findings = await db.listFindings(id);
+    let findings;
+    try {
+      findings = await db.listFindings(id);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      return reply.status(status).send({ error: status >= 500 ? 'Internal server error' : (err as Error).message });
+    }
     return { scanId: id, findings };
   });
 
   app.post('/api/scans/:id/findings', { preHandler: authenticate }, async (request, reply) => {
     const user = requireUser(request);
     const { id } = request.params as { id: string };
-    const scan = await db.getScan(id);
+    let scan;
+    try {
+      scan = await db.getScan(id);
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      return reply.status(status).send({ error: status >= 500 ? 'Internal server error' : (err as Error).message });
+    }
     if (!scan || scan.userId !== user.id) {
       return reply.status(404).send({ error: 'Scan not found' });
     }
@@ -145,25 +186,31 @@ export async function scanRoutes(app: FastifyInstance, deps: ScanRouteDeps): Pro
     }
     const d = body.data;
     const cvss = estimateCvss(d.severity as Severity, d.category);
-    const finding = await db.addFinding(
-      redactFindingEvidence({
-        scanId: id,
-        category: d.category,
-        title: d.title,
-        description: d.description,
-        severity: d.severity as Severity,
-        cvssScore: cvss.score,
-        cvssVector: cvss.vector,
-        confidence: d.confidence as Confidence,
-        trapProbability: d.trapProbability,
-        honeypotSuspect: d.trapProbability >= 0.6,
-        location: d.location,
-        evidence: d.evidence,
-        reproSteps: d.reproSteps,
-        remediation: d.remediation,
-        references: d.references,
-      })
-    );
+    let finding;
+    try {
+      finding = await db.addFinding(
+        redactFindingEvidence({
+          scanId: id,
+          category: d.category,
+          title: d.title,
+          description: d.description,
+          severity: d.severity as Severity,
+          cvssScore: cvss.score,
+          cvssVector: cvss.vector,
+          confidence: d.confidence as Confidence,
+          trapProbability: d.trapProbability,
+          honeypotSuspect: d.trapProbability >= 0.6,
+          location: d.location,
+          evidence: d.evidence,
+          reproSteps: d.reproSteps,
+          remediation: d.remediation,
+          references: d.references,
+        })
+      );
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      return reply.status(status).send({ error: status >= 500 ? 'Internal server error' : (err as Error).message });
+    }
     return reply.status(201).send({ finding });
   });
 }

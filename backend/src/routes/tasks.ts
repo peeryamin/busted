@@ -54,30 +54,35 @@ export async function tasksRoutes(app: FastifyInstance, deps: TaskRouteDeps): Pr
     if (!target) {
       return reply.status(400).send({ error: 'targetUrl must be an http(s) URL' });
     }
-    // An authorization id, when given, must be one of the caller's own
-    // records, a stray id from another account is a 400, not a link.
-    if (body.data.authorizationId) {
-      const authz = await db.getAuthorization(body.data.authorizationId);
-      if (!authz || authz.userId !== user.id) {
-        return reply.status(400).send({ error: 'Unknown authorization' });
+    try {
+      // An authorization id, when given, must be one of the caller's own
+      // records, a stray id from another account is a 400, not a link.
+      if (body.data.authorizationId) {
+        const authz = await db.getAuthorization(body.data.authorizationId);
+        if (!authz || authz.userId !== user.id) {
+          return reply.status(400).send({ error: 'Unknown authorization' });
+        }
       }
+      const task = await graph.createTask({
+        userId: user.id,
+        goalText: body.data.goalText.trim(),
+        targetUrl: target.toString(),
+        scope: body.data.scope ?? null,
+        authorizationId: body.data.authorizationId ?? null,
+      });
+      // Every task starts with its goal node, the root of the graph the
+      // planner will grow intents, facts and findings from.
+      await graph.addNode({
+        taskId: task.id,
+        kind: 'goal',
+        label: task.goalText,
+        detail: task.targetUrl,
+      });
+      return reply.status(201).send({ task });
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 500;
+      return reply.status(status).send({ error: status >= 500 ? 'Internal server error' : (err as Error).message });
     }
-    const task = await graph.createTask({
-      userId: user.id,
-      goalText: body.data.goalText.trim(),
-      targetUrl: target.toString(),
-      scope: body.data.scope ?? null,
-      authorizationId: body.data.authorizationId ?? null,
-    });
-    // Every task starts with its goal node, the root of the graph the
-    // planner will grow intents, facts and findings from.
-    await graph.addNode({
-      taskId: task.id,
-      kind: 'goal',
-      label: task.goalText,
-      detail: task.targetUrl,
-    });
-    return reply.status(201).send({ task });
   });
 
   app.get('/api/tasks', { preHandler: authenticate }, async (request) => {
