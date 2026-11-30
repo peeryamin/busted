@@ -18,7 +18,7 @@ import {
   restoreTabScanIfMatching,
   setLocalOllamaEnabled,
 } from '../lib/popupHelpers.js';
-import { maskSecret, scanBundleSecrets } from '../scanners/secretScanner.js';
+import { maskSecret, scanBundleSecrets, scanSecrets } from '../scanners/secretScanner.js';
 
 function mockChromeStorage(initial: Record<string, unknown> = {}) {
   const store: Record<string, unknown> = { ...initial };
@@ -243,6 +243,14 @@ test('scanBundleSecrets catches GitHub/Slack/Google keys and masks to 4 edge cha
   const hits = scanBundleSecrets(sample, 'https://example.com/app.js');
   assert.equal(hits.length, 3);
   assert.equal(maskSecret('ghp_1234567890abcdef1234567890abcdef1234'), 'ghp_••••1234');
+});
+
+test('scanSecrets collapses the same key seen four times into one finding', () => {
+  const key = 'AIzaSyDk3mQ7xR9vT4wY8bN3pL6sD1fH5jK2mQ9';
+  const code = [1, 2, 3, 4].map((n) => `const k${n} = "${key}";`).join('\n');
+  const findings = scanSecrets([{ label: 'inline <script> #8 on www.youtube.com', code }]);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].occurrences, 4);
 });
 
 test('pairWithCode stores the bs_ key and later calls authenticate with it', async () => {

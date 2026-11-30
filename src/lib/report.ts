@@ -57,6 +57,9 @@ function findingBlock(f: Finding, n: number): string[] {
   lines.push(f.description);
   lines.push('');
   if (f.location) lines.push(`- **Location:** \`${f.location}\``);
+  if (f.occurrences !== undefined && f.occurrences > 1) {
+    lines.push(`- **Occurrences:** ${f.occurrences} times at this location`);
+  }
   if (f.secretProvider) lines.push(`- **Provider:** \`${f.secretProvider}\``);
   if (f.fingerprint) lines.push(`- **Fingerprint:** \`${f.fingerprint}\` (first 4 + last 4 chars only — the key itself is never stored)`);
   if (f.entropyScore !== undefined) {

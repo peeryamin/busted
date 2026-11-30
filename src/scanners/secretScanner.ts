@@ -152,6 +152,9 @@ function looksLikeImageBase64(candidate: string): boolean {
 
 export function scanSecrets(sources: ScriptSource[]): Finding[] {
   const findings: Finding[] = [];
+  // Same secret seen twice at the same location is one finding, not two:
+  // a key inlined four times in one script reads as four HIGHs otherwise.
+  const seen = new Map<string, Finding>();
 
   for (const src of sources) {
     const patternSpans: Array<{ start: number; end: number }> = [];
@@ -174,7 +177,15 @@ export function scanSecrets(sources: ScriptSource[]): Finding[] {
         if (isPlaceholder(matched)) continue;
         reported++;
 
-        findings.push({
+        const fingerprint = fingerprintSecret(matched, pattern.id);
+        const dedupKey = `${pattern.id}|${fingerprint}|${src.label}`;
+        const existing = seen.get(dedupKey);
+        if (existing) {
+          existing.occurrences = (existing.occurrences ?? 1) + 1;
+          continue;
+        }
+
+        const finding: Finding = {
           id: `secret-${pattern.id}-${findingSeq++}`,
           category: 'secrets',
           title: `${pattern.name} exposed in JavaScript`,
@@ -188,9 +199,11 @@ export function scanSecrets(sources: ScriptSource[]): Finding[] {
           evidence: maskSecret(matched),
           remediation: pattern.remediation,
           secretProvider: pattern.id,
-          fingerprint: fingerprintSecret(matched, pattern.id),
+          fingerprint,
           trail: [`discovered in ${src.label}`],
-        });
+        };
+        seen.set(dedupKey, finding);
+        findings.push(finding);
       }
     }
 

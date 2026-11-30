@@ -105,6 +105,11 @@ export interface Finding {
    * locations without ever holding its full value.
    */
   fingerprint?: string;
+  /**
+   * How many times this exact secret (by fingerprint) was seen at the same
+   * location. Only set when > 1 — identical matches collapse into one finding.
+   */
+  occurrences?: number;
   /** Shannon entropy (bits/char) for generic high-entropy string findings. */
   entropyScore?: number;
   /**
